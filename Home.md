@@ -57,7 +57,7 @@ assets/         repo logo
 
 Start with the [README](https://github.com/andrew-ships-stuff/go-post-quantum/blob/master/README.md) for build/run instructions, or jump
 straight into the [CLI Reference](CLI-Reference) if you already have Go
-1.27.4+ installed.
+1.27.5+ installed.
 
 ## References
 
