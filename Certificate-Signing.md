@@ -9,7 +9,7 @@ This repository has two distinct signature paths:
 
 The TLS **key exchange group** is a third property. Either certificate type
 can be used on a TLS 1.3 connection that negotiated `X25519MLKEM768`.
-Go 1.27.5's `crypto/x509` can create and verify ML-DSA certificates, and
+Go 1.27's `crypto/x509` can create and verify ML-DSA certificates, and
 `crypto/tls` can use them in TLS 1.3. A peer must support the ML-DSA TLS
 signature scheme; certificate support alone does not ensure interoperability.
 
@@ -71,10 +71,39 @@ Secret. In real deployments, use your normal CA issuance, rotation, and trust
 distribution process, with the actual Service DNS names in the SAN.
 
 The local MySQL ML-DSA certificate topology still uses the MySQL CLI. In
-Go 1.27.5, `crypto/tls` omits ML-DSA from its
+Go 1.27, `crypto/tls` omits ML-DSA from its
 `signature_algorithms_cert` ClientHello extension for middlebox compatibility;
 the tested MySQL/OpenSSL 3.5 server rejected this Go client's handshake even
 though Go-to-Go ML-DSA TLS passed. See [Docker Examples](Docker-Examples).
+
+## RFC 9881 conformance
+
+RFC 9881 ("Internet X.509 Public Key Infrastructure — Algorithm Identifiers
+for ML-DSA", October 2025) fixes how ML-DSA appears in certificates and CRLs.
+The standard library and this package cover it in layers:
+
+- **Encoding (§2–§4).** Go's `crypto/x509` encodes the three ML-DSA OIDs
+  `2.16.840.1.101.3.4.3.17/18/19` (ML-DSA-44/65/87) with absent parameters
+  and the fixed public-key sizes the RFC specifies, and rejects certificates
+  that deviate.
+- **keyUsage (§5).** Go does not enforce the RFC's keyUsage bit rules, so
+  `tlsq.ValidateMLDSACertificate` does: when the extension is present it must
+  set at least one of `digitalSignature`, `nonRepudiation`, `keyCertSign`, or
+  `cRLSign`, and must not set `keyEncipherment`, `dataEncipherment`,
+  `keyAgreement`, `encipherOnly`, or `decipherOnly`, because ML-DSA keys
+  cannot establish keys or encrypt data. `SignMLDSAServerCertificate` runs
+  the check on the CA before issuing and on the leaf before returning it;
+  call it on certificates from other sources before trusting them.
+- **HashML-DSA (§8.3).** The RFC bars HashML-DSA keys from PKIX; Go neither
+  creates nor parses them, so the restriction holds by construction.
+- **Private keys (§6–§8.2).** Go marshals ML-DSA private keys as PKCS#8 in
+  the compact seed format the RFC recommends, and `mldsa.PrivateKey` carries
+  only the seed, so the §8.2 seed-consistency check is satisfied by
+  construction.
+
+Certificate signatures use the empty ML-DSA context string per §3; the
+application-context binding in `pqsig` is a separate mechanism and does not
+apply to X.509 verification.
 
 ## Sign with ML-DSA
 
